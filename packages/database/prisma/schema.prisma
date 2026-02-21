@@ -1,0 +1,137 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  CLIENT
+  TRAINER
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  AUTHORIZED
+  CAPTURED
+  REFUNDED
+  FAILED
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  name          String
+  avatarUrl     String?   @map("avatar_url")
+  phone         String?
+  role          UserRole  @default(CLIENT)
+  emailVerified Boolean   @default(false) @map("email_verified")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  trainerProfile TrainerProfile?
+  bookingsAsClient   Booking[]  @relation("ClientBookings")
+  reviewsGiven       Review[]   @relation("ReviewAuthor")
+  payments           Payment[]
+
+  @@map("users")
+}
+
+model TrainerProfile {
+  id              String   @id @default(uuid())
+  userId          String   @unique @map("user_id")
+  bio             String
+  headline        String
+  hourlyRate      Decimal  @map("hourly_rate") @db.Decimal(10, 2)
+  skills          String[]
+  availability    Json
+  demoVideoUrl    String?  @map("demo_video_url")
+  stripeAccountId String?  @map("stripe_account_id")
+  stripeOnboarded Boolean  @default(false) @map("stripe_onboarded")
+  isActive        Boolean  @default(false) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookings Booking[] @relation("TrainerBookings")
+  reviews  Review[]
+
+  @@map("trainer_profiles")
+}
+
+model Booking {
+  id           String        @id @default(uuid())
+  clientId     String        @map("client_id")
+  trainerId    String        @map("trainer_id")
+  sessionDate  DateTime      @map("session_date")
+  duration     Int
+  notes        String?
+  meetingLink  String?       @map("meeting_link")
+  calEventUid  String?       @map("cal_event_uid")
+  status       BookingStatus @default(PENDING)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  client  User           @relation("ClientBookings", fields: [clientId], references: [id], onDelete: Cascade)
+  trainer TrainerProfile @relation("TrainerBookings", fields: [trainerId], references: [id], onDelete: Cascade)
+  payment Payment?
+  review  Review?
+
+  @@index([clientId])
+  @@index([trainerId])
+  @@index([sessionDate])
+  @@map("bookings")
+}
+
+model Payment {
+  id                String        @id @default(uuid())
+  bookingId         String        @unique @map("booking_id")
+  userId            String        @map("user_id")
+  amount            Decimal       @db.Decimal(10, 2)
+  platformFee       Decimal       @map("platform_fee") @db.Decimal(10, 2)
+  trainerPayout     Decimal       @map("trainer_payout") @db.Decimal(10, 2)
+  currency          String        @default("usd")
+  status            PaymentStatus @default(PENDING)
+  stripePaymentId   String?       @map("stripe_payment_id")
+  stripeTransferId  String?       @map("stripe_transfer_id")
+  capturedAt        DateTime?     @map("captured_at")
+  refundedAt        DateTime?     @map("refunded_at")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("payments")
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  bookingId  String   @unique @map("booking_id")
+  trainerId  String   @map("trainer_id")
+  authorId   String   @map("author_id")
+  rating     Int
+  comment    String
+  isVisible  Boolean  @default(true) @map("is_visible")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  booking Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  trainer TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  author  User           @relation("ReviewAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([trainerId])
+  @@map("reviews")
+}
